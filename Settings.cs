@@ -10,6 +10,7 @@ public sealed class Settings
 
     public string Edge { get; set; } = "Left";   // "Left" ou "Right"
     public int Width { get; set; } = 260;        // em DIPs
+    public bool AutoHide { get; set; }           // escondida na borda; aparece ao encostar o mouse
 
     static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Simple-Sidebar", "settings.json");

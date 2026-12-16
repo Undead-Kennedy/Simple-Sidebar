@@ -34,10 +34,20 @@ public partial class MainWindow : Window
     Node? _downNode;
     Node? _hot;
 
+    // Ocultar automaticamente: _pos vai de 0 (escondida) a 1 (visível).
+    readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    readonly DispatcherTimer _slideTimer = new() { Interval = TimeSpan.FromMilliseconds(15) };
+    double _pos = 1, _target = 1;
+    int _busy;            // > 0 enquanto há menu, diálogo ou arrasto: a barra não esconde
+    int _edgeTicks;
+    DateTime _lastInside = DateTime.UtcNow;
+
     public MainWindow()
     {
         InitializeComponent();
         _debounce.Tick += (_, _) => { _debounce.Stop(); Reload(); };
+        _hoverTimer.Tick += HoverTick;
+        _slideTimer.Tick += SlideTick;
         Reload();
         StartWatcher();
     }
@@ -51,11 +61,13 @@ public partial class MainWindow : Window
         SetWindowLong(hwnd, GWL_EXSTYLE, GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW); // fora do Alt+Tab
         _bar = new AppBarHelper(hwnd);
         HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
-        Dock();
+        ApplyMode();
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        _hoverTimer.Stop();
+        _slideTimer.Stop();
         _bar?.Remove();
         _watcher?.Dispose();
         base.OnClosed(e);
@@ -63,7 +75,8 @@ public partial class MainWindow : Window
 
     IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (_bar != null && (uint)msg == _bar.CallbackMessage && wParam.ToInt32() == AppBarHelper.ABN_POSCHANGED)
+        if (_bar != null && !_s.AutoHide && (uint)msg == _bar.CallbackMessage
+            && wParam.ToInt32() == AppBarHelper.ABN_POSCHANGED)
         {
             Dock();
             handled = true;
@@ -71,10 +84,110 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    void Dock()
+    int WidthPx() => (int)Math.Round(_s.Width * VisualTreeHelper.GetDpi(this).DpiScaleX);
+
+    void Dock() => _bar?.Dock(_s.Edge == "Left", WidthPx());
+
+    /// <summary>Aplica o modo atual: fixa (reserva a faixa da tela) ou oculta automaticamente.</summary>
+    void ApplyMode()
     {
-        int px = (int)Math.Round(_s.Width * VisualTreeHelper.GetDpi(this).DpiScaleX);
-        _bar?.Dock(_s.Edge == "Left", px);
+        if (_bar == null) return;
+        if (_s.AutoHide)
+        {
+            _bar.Remove();                 // libera a faixa reservada
+            _pos = _target = 1;            // começa visível; esconde sozinha ao tirar o mouse
+            _lastInside = DateTime.UtcNow;
+            PlaceFloating();
+            _hoverTimer.Start();
+        }
+        else
+        {
+            _hoverTimer.Stop();
+            _slideTimer.Stop();
+            Dock();
+        }
+    }
+
+    void PlaceFloating()
+    {
+        var (top, bottom) = AppBarHelper.WorkAreaVertical();
+        int w = WidthPx();
+        int x = _s.Edge == "Left"
+            ? (int)Math.Round(w * (_pos - 1))
+            : (int)Math.Round(AppBarHelper.ScreenWidth - w * _pos);
+        _bar?.Place(x, top, w, bottom - top);
+    }
+
+    void SetTarget(double target)
+    {
+        _target = target;
+        _slideTimer.Start();
+    }
+
+    void SlideTick(object? sender, EventArgs e)
+    {
+        _pos += (_target - _pos) * 0.35;
+        if (Math.Abs(_target - _pos) < 0.01)
+        {
+            _pos = _target;
+            _slideTimer.Stop();
+        }
+        PlaceFloating();
+    }
+
+    void HoverTick(object? sender, EventArgs e)
+    {
+        var (cx, cy) = AppBarHelper.Cursor();
+        var (top, bottom) = AppBarHelper.WorkAreaVertical();
+        int w = WidthPx(), sw = AppBarHelper.ScreenWidth;
+        bool left = _s.Edge == "Left";
+
+        bool inBand = cy >= top && cy < bottom;
+        bool atEdge = inBand && (left ? cx <= 0 : cx >= sw - 1);
+        bool inside = inBand && (left ? cx < w : cx >= sw - w);
+
+        if (_target == 0)
+        {
+            // Com o botão apertado (arrastando uma janela até a borda) exige mais tempo parado,
+            // para não abrir a barra à toa; soltar um atalho nela continua funcionando.
+            int needed = AppBarHelper.LeftButtonDown() ? 12 : 2;
+            _edgeTicks = atEdge ? _edgeTicks + 1 : 0;
+            if (_edgeTicks >= needed)
+            {
+                _edgeTicks = 0;
+                _lastInside = DateTime.UtcNow;
+                SetTarget(1);
+            }
+        }
+        else if (inside || _busy > 0)
+        {
+            _lastInside = DateTime.UtcNow;
+        }
+        else if ((DateTime.UtcNow - _lastInside).TotalMilliseconds > 500)
+        {
+            SetTarget(0);
+        }
+    }
+
+    void OpenMenu(ContextMenu menu)
+    {
+        menu.Opened += (_, _) => _busy++;
+        menu.Closed += (_, _) => _busy--;
+        menu.IsOpen = true;
+    }
+
+    MessageBoxResult Msg(string text, string caption, MessageBoxButton buttons, MessageBoxImage image)
+    {
+        _busy++;
+        try { return MessageBox.Show(this, text, caption, buttons, image); }
+        finally { _busy--; }
+    }
+
+    T Modal<T>(Func<T> show)
+    {
+        _busy++;
+        try { return show(); }
+        finally { _busy--; }
     }
 
     // ---------- Árvore ----------
@@ -142,7 +255,9 @@ public partial class MainWindow : Window
 
         var node = _downNode;
         _downNode = null;
-        DragDrop.DoDragDrop(Tree, new DataObject(InternalFormat, node.Path), DragDropEffects.Move);
+        _busy++;
+        try { DragDrop.DoDragDrop(Tree, new DataObject(InternalFormat, node.Path), DragDropEffects.Move); }
+        finally { _busy--; }
     }
 
     void Tree_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -159,7 +274,7 @@ public partial class MainWindow : Window
         }
 
         try { Process.Start(new ProcessStartInfo(node.Path) { UseShellExecute = true }); }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Não foi possível abrir", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { Msg(ex.Message, "Não foi possível abrir", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     // ---------- Arrastar e soltar ----------
@@ -220,7 +335,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Erro ao soltar", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Msg(ex.Message, "Erro ao soltar", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         if (folder != null) folder.IsExpanded = true;
@@ -255,20 +370,20 @@ public partial class MainWindow : Window
                 Process.Start("explorer.exe", node.IsFolder ? $"\"{node.Path}\"" : $"/select,\"{node.Path}\"")));
         }
 
-        menu.IsOpen = true;
+        OpenMenu(menu);
         e.Handled = true;
     }
 
     void NewFolder(string parentDir)
     {
-        var name = InputDialog.Ask(this, "Nova pasta", "Nome da pasta:");
+        var name = Modal(() => InputDialog.Ask(this, "Nova pasta", "Nome da pasta:"));
         if (name == null) return;
         Run(() => Library.CreateFolder(parentDir, name));
     }
 
     void RenameNode(Node node)
     {
-        var name = InputDialog.Ask(this, "Renomear", "Novo nome:", node.Name);
+        var name = Modal(() => InputDialog.Ask(this, "Renomear", "Novo nome:", node.Name));
         if (name == null || name == node.Name) return;
         Run(() => Library.Rename(node, name));
     }
@@ -276,7 +391,7 @@ public partial class MainWindow : Window
     void DeleteNode(Node node)
     {
         var what = node.IsFolder ? $"a pasta \"{node.Name}\" e tudo dentro dela" : $"o atalho \"{node.Name}\"";
-        if (MessageBox.Show(this, $"Enviar {what} para a Lixeira?", "Excluir",
+        if (Msg($"Enviar {what} para a Lixeira?", "Excluir",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         Run(() => Library.Delete(node));
     }
@@ -284,7 +399,7 @@ public partial class MainWindow : Window
     void Run(Action action)
     {
         try { action(); }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Erro", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { Msg(ex.Message, "Erro", MessageBoxButton.OK, MessageBoxImage.Warning); }
         Reload();
     }
 
@@ -303,20 +418,28 @@ public partial class MainWindow : Window
 
         var width = new MenuItem { Header = "Largura" };
         foreach (var w in new[] { 220, 260, 320, 400 })
-            width.Items.Add(Item($"{w} px", () => { _s.Width = w; _s.Save(); Dock(); }, _s.Width == w));
+            width.Items.Add(Item($"{w} px", () => { _s.Width = w; _s.Save(); ApplyMode(); }, _s.Width == w));
         menu.Items.Add(width);
 
         menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Ocultar automaticamente", ToggleAutoHide, _s.AutoHide));
         menu.Items.Add(Item("Iniciar com o Windows", ToggleAutostart, IsAutostart()));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Sair", Close));
-        menu.IsOpen = true;
+        OpenMenu(menu);
+    }
+
+    void ToggleAutoHide()
+    {
+        _s.AutoHide = !_s.AutoHide;
+        _s.Save();
+        ApplyMode();
     }
 
     void ChooseRoot()
     {
         var dlg = new OpenFolderDialog { Title = "Pasta que guarda os atalhos", InitialDirectory = _s.RootFolder };
-        if (dlg.ShowDialog(this) != true) return;
+        if (Modal(() => dlg.ShowDialog(this)) != true) return;
         _s.RootFolder = dlg.FolderName;
         _s.Save();
         _nodes.Clear();
@@ -328,7 +451,7 @@ public partial class MainWindow : Window
     {
         _s.Edge = edge;
         _s.Save();
-        Dock();
+        ApplyMode();
     }
 
     static bool IsAutostart()

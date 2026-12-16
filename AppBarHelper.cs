@@ -78,6 +78,36 @@ internal sealed class AppBarHelper
             data.rc.Right - data.rc.Left, data.rc.Bottom - data.rc.Top, SWP_NOACTIVATE);
     }
 
+    // ---------- Modo ocultar automaticamente (janela flutuante, sem reservar espaço) ----------
+
+    static readonly IntPtr HWND_TOPMOST = new(-1);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+
+    public static int ScreenWidth => GetSystemMetrics(SM_CXSCREEN);
+
+    public static (int Top, int Bottom) WorkAreaVertical()
+    {
+        var work = new RECT();
+        SystemParametersInfo(SPI_GETWORKAREA, 0, ref work, 0);
+        return (work.Top, work.Bottom);
+    }
+
+    public static (int X, int Y) Cursor()
+    {
+        GetCursorPos(out var p);
+        return (p.X, p.Y);
+    }
+
+    public static bool LeftButtonDown() => (GetAsyncKeyState(0x01) & 0x8000) != 0;
+
+    public void Place(int x, int y, int width, int height) =>
+        SetWindowPos(_hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE);
+
     public void Remove()
     {
         if (!_registered) return;
