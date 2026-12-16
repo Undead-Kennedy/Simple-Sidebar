@@ -1,0 +1,28 @@
+# Simple-Sidebar
+
+Barra lateral para a área de trabalho do Windows, com pastas (submenus) e atalhos dentro delas.
+
+- A barra reserva a faixa da tela (AppBar): os ícones da área de trabalho e as janelas maximizadas ficam fora dela. Janelas comuns podem ser arrastadas por cima.
+- Uma **pasta raiz** (configurável) guarda tudo: subpastas viram submenus e arquivos `.lnk` / `.url` viram atalhos. Você também pode organizar pelo Explorer; a barra se atualiza sozinha.
+- **Arrastar e soltar**
+  - Um atalho (`.lnk` / `.url`) solto na barra ou em uma pasta é **movido** para a pasta equivalente.
+  - Um programa, arquivo ou pasta solto (que não seja atalho) ganha um **novo atalho** na pasta de destino; o original não é tocado.
+  - Itens da própria barra podem ser arrastados entre pastas.
+- Clique direito: nova pasta, renomear, excluir (vai para a Lixeira), mostrar no Explorer.
+- Engrenagem: escolher a pasta raiz, lado (esquerdo/direito), largura, iniciar com o Windows, sair.
+
+A pasta padrão é `Documentos\Simple-Sidebar Atalhos`. As configurações ficam em `%APPDATA%\Simple-Sidebar\settings.json`.
+
+## Executar
+
+Requer o .NET 8 SDK (ou Runtime, para o executável publicado).
+
+```bash
+dotnet run
+```
+
+Para gerar um `.exe` único:
+
+```bash
+dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true
+```

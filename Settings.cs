@@ -1,0 +1,33 @@
+using System.IO;
+using System.Text.Json;
+
+namespace SimpleSidebar;
+
+public sealed class Settings
+{
+    public string RootFolder { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Simple-Sidebar Atalhos");
+
+    public string Edge { get; set; } = "Left";   // "Left" ou "Right"
+    public int Width { get; set; } = 260;        // em DIPs
+
+    static string FilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Simple-Sidebar", "settings.json");
+
+    public static Settings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+        }
+        catch { /* arquivo corrompido: volta ao padrão */ }
+        return new Settings();
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+    }
+}
