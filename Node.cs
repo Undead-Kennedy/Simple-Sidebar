@@ -10,6 +10,11 @@ public sealed class Node : INotifyPropertyChanged
     public string Path { get; set; } = "";
     public bool IsFolder { get; set; }
     public ImageSource? Icon { get; set; }
+
+    // Ícone grande só é carregado se a visão de ícones grandes for aberta.
+    ImageSource? _bigIcon;
+    public ImageSource? BigIcon => _bigIcon ??= IsFolder ? IconLoader.BigFolder : IconLoader.GetBig(Path);
+
     public Node? Parent { get; set; }
     public ObservableCollection<Node> Children { get; } = new();
 

@@ -9,7 +9,8 @@ Barra lateral para a área de trabalho do Windows, com pastas (submenus) e atalh
   - Um programa, arquivo ou pasta solto (que não seja atalho) ganha um **novo atalho** na pasta de destino; o original não é tocado.
   - Itens da própria barra podem ser arrastados entre pastas.
 - Clique direito: nova pasta, renomear, excluir (vai para a Lixeira), mostrar no Explorer.
-- Engrenagem: escolher a pasta raiz, lado (esquerdo/direito), largura, ocultar automaticamente, iniciar com o Windows, sair.
+- **Duas visualizações** (engrenagem → Visualização): *Lista*, em árvore com submenus, e *Ícones grandes*, em grade com o nome embaixo. Nos ícones grandes uma pasta abre ao clicar, mostrando só o conteúdo dela; a seta ← no topo volta um nível. Arrastar e soltar funciona nas duas: soltar sobre uma pasta move para ela, e soltar em área vazia vai para a pasta aberta.
+- Engrenagem: escolher a pasta raiz, visualização, lado (esquerdo/direito), largura, ocultar automaticamente, iniciar com o Windows, sair.
 - **Ocultar automaticamente:** a barra fica escondida e desliza para dentro ao encostar o mouse na borda da tela; some de novo meio segundo depois de o mouse sair. Nesse modo ela não reserva espaço, então abre por cima dos ícones da área de trabalho. Fica aberta enquanto há menu, diálogo ou arrasto em andamento.
 
 A pasta padrão é `Documentos\Simple-Sidebar Atalhos`. As configurações ficam em `%APPDATA%\Simple-Sidebar\settings.json`.

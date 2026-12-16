@@ -42,6 +42,11 @@ public partial class MainWindow : Window
     int _edgeTicks;
     DateTime _lastInside = DateTime.UtcNow;
 
+    // Visão de ícones grandes: mostra o conteúdo de uma pasta por vez (null = raiz).
+    Node? _current;
+    string? _currentPath;
+    bool IconMode => _s.View == "Icons";
+
     public MainWindow()
     {
         InitializeComponent();
@@ -49,6 +54,7 @@ public partial class MainWindow : Window
         _hoverTimer.Tick += HoverTick;
         _slideTimer.Tick += SlideTick;
         Reload();
+        ApplyView();
         StartWatcher();
     }
 
@@ -199,7 +205,64 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(_s.RootFolder);
         _nodes = new ObservableCollection<Node>(Library.Load(_s.RootFolder, null, expanded));
         Tree.ItemsSource = _nodes;
+
+        _current = _currentPath == null ? null : FindNode(_nodes, _currentPath);
+        if (_current == null) _currentPath = null;   // a pasta aberta sumiu: volta à raiz
+        if (IconMode) ShowCurrent();
     }
+
+    static Node? FindNode(IEnumerable<Node> nodes, string path)
+    {
+        foreach (var n in nodes)
+        {
+            if (string.Equals(n.Path, path, StringComparison.OrdinalIgnoreCase)) return n;
+            var hit = FindNode(n.Children, path);
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
+    // ---------- Visões: lista (árvore) e ícones grandes ----------
+
+    void ApplyView()
+    {
+        Tree.Visibility = IconMode ? Visibility.Collapsed : Visibility.Visible;
+        IconList.Visibility = IconMode ? Visibility.Visible : Visibility.Collapsed;
+        if (IconMode) ShowCurrent();
+        else
+        {
+            TitleText.Text = "Simple-Sidebar";
+            BackBtn.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    void ShowCurrent()
+    {
+        IconList.ItemsSource = _current != null ? _current.Children : _nodes;
+        TitleText.Text = _current?.Name ?? "Simple-Sidebar";
+        BackBtn.Visibility = _current != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void Navigate(Node? folder)
+    {
+        _current = folder;
+        _currentPath = folder?.Path;
+        ShowCurrent();
+    }
+
+    void BackBtn_Click(object sender, RoutedEventArgs e) => Navigate(_current?.Parent);
+
+    void SetView(string view)
+    {
+        _s.View = view;
+        _s.Save();
+        _current = null;
+        _currentPath = null;
+        ApplyView();
+    }
+
+    /// <summary>Pasta onde "nova pasta" cria: a aberta na visão de ícones, ou a raiz.</summary>
+    string CurrentDir() => IconMode && _current != null ? _current.Path : _s.RootFolder;
 
     static void CollectExpanded(IEnumerable<Node> nodes, HashSet<string> into)
     {
@@ -231,11 +294,11 @@ public partial class MainWindow : Window
     static Node? NodeFrom(object? source)
     {
         var d = source as DependencyObject;
-        while (d != null && d is not TreeViewItem)
+        while (d != null && d is not TreeViewItem && d is not ListBoxItem)
             d = d is Visual or System.Windows.Media.Media3D.Visual3D
                 ? VisualTreeHelper.GetParent(d)
                 : LogicalTreeHelper.GetParent(d);
-        return (d as TreeViewItem)?.DataContext as Node;
+        return (d as FrameworkElement)?.DataContext as Node;
     }
 
     // ---------- Clique e início do arrastar ----------
@@ -256,7 +319,7 @@ public partial class MainWindow : Window
         var node = _downNode;
         _downNode = null;
         _busy++;
-        try { DragDrop.DoDragDrop(Tree, new DataObject(InternalFormat, node.Path), DragDropEffects.Move); }
+        try { DragDrop.DoDragDrop((DependencyObject)sender, new DataObject(InternalFormat, node.Path), DragDropEffects.Move); }
         finally { _busy--; }
     }
 
@@ -269,7 +332,8 @@ public partial class MainWindow : Window
 
         if (node.IsFolder)
         {
-            node.IsExpanded = !node.IsExpanded;
+            if (IconMode) Navigate(node);
+            else node.IsExpanded = !node.IsExpanded;
             return;
         }
 
@@ -287,11 +351,15 @@ public partial class MainWindow : Window
         return DragDropEffects.None;
     }
 
-    /// <summary>Pasta de destino sob o cursor: a própria pasta, a pasta do atalho, ou null = raiz.</summary>
-    static Node? DropFolderNode(object? source)
+    /// <summary>
+    /// Pasta de destino sob o cursor: a própria pasta, a pasta do atalho, ou, em área vazia,
+    /// a pasta aberta na visão de ícones (null = raiz).
+    /// </summary>
+    Node? DropFolderNode(object? source)
     {
         var n = NodeFrom(source);
-        return n == null ? null : n.IsFolder ? n : n.Parent;
+        if (n == null) return IconMode ? _current : null;
+        return n.IsFolder ? n : n.Parent;
     }
 
     void SetHot(Node? n)
@@ -358,7 +426,7 @@ public partial class MainWindow : Window
         var node = NodeFrom(e.OriginalSource);
         var menu = new ContextMenu();
 
-        var folderPath = node == null ? _s.RootFolder : node.IsFolder ? node.Path : Path.GetDirectoryName(node.Path)!;
+        var folderPath = node == null ? CurrentDir() : node.IsFolder ? node.Path : Path.GetDirectoryName(node.Path)!;
         menu.Items.Add(Item(node?.IsFolder == true ? "Nova subpasta…" : "Nova pasta…", () => NewFolder(folderPath)));
 
         if (node != null)
@@ -405,7 +473,7 @@ public partial class MainWindow : Window
 
     // ---------- Barra superior e configurações ----------
 
-    void NewFolderBtn_Click(object sender, RoutedEventArgs e) => NewFolder(_s.RootFolder);
+    void NewFolderBtn_Click(object sender, RoutedEventArgs e) => NewFolder(CurrentDir());
 
     void SettingsBtn_Click(object sender, RoutedEventArgs e)
     {
@@ -413,6 +481,12 @@ public partial class MainWindow : Window
         menu.Items.Add(Item("Escolher pasta de atalhos…", ChooseRoot));
         menu.Items.Add(Item("Abrir pasta no Explorer", () => Process.Start("explorer.exe", $"\"{_s.RootFolder}\"")));
         menu.Items.Add(new Separator());
+
+        var view = new MenuItem { Header = "Visualização" };
+        view.Items.Add(Item("Lista", () => SetView("List"), !IconMode));
+        view.Items.Add(Item("Ícones grandes", () => SetView("Icons"), IconMode));
+        menu.Items.Add(view);
+
         menu.Items.Add(Item("Lado esquerdo", () => SetEdge("Left"), _s.Edge == "Left"));
         menu.Items.Add(Item("Lado direito", () => SetEdge("Right"), _s.Edge == "Right"));
 

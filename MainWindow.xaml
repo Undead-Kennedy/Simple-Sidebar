@@ -58,6 +58,71 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="ScrollTrack" TargetType="RepeatButton">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Barra de rolagem fina e escura, no lugar da padrão (clara) do Windows -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource ScrollTrack}"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource ScrollTrack}"/>
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border CornerRadius="3" Background="#44FFFFFF" Margin="1"/>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="Height" Value="8"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TileItem" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="4" Margin="2">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#26FFFFFF"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsDropTarget}" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#664A90E2"/>
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -71,8 +136,10 @@
                     Content="⚙" ToolTip="Configurações" Click="SettingsBtn_Click"/>
             <Button DockPanel.Dock="Right" Style="{StaticResource IconBtn}"
                     Content="＋" ToolTip="Nova pasta" Click="NewFolderBtn_Click"/>
-            <TextBlock Text="Simple-Sidebar" Foreground="#99FFFFFF" FontSize="13" FontWeight="SemiBold"
-                       VerticalAlignment="Center"/>
+            <Button x:Name="BackBtn" DockPanel.Dock="Left" Style="{StaticResource IconBtn}" Visibility="Collapsed"
+                    Content="←" ToolTip="Voltar" Click="BackBtn_Click" Margin="-6,0,2,0"/>
+            <TextBlock x:Name="TitleText" Text="Simple-Sidebar" Foreground="#99FFFFFF" FontSize="13"
+                       FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
 
         <TreeView x:Name="Tree" Grid.Row="1" Margin="6,2,6,8" Background="Transparent" BorderThickness="0"
@@ -102,5 +169,30 @@
                 </HierarchicalDataTemplate>
             </TreeView.Resources>
         </TreeView>
+
+        <ListBox x:Name="IconList" Grid.Row="1" Margin="6,2,6,8" Background="Transparent" BorderThickness="0"
+                 Visibility="Collapsed" ItemContainerStyle="{StaticResource TileItem}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 PreviewMouseLeftButtonDown="Tree_PreviewMouseLeftButtonDown"
+                 PreviewMouseMove="Tree_PreviewMouseMove"
+                 PreviewMouseLeftButtonUp="Tree_PreviewMouseLeftButtonUp"
+                 PreviewMouseRightButtonUp="Tree_PreviewMouseRightButtonUp">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel/>
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Width="82">
+                        <Image Source="{Binding BigIcon}" Width="48" Height="48" HorizontalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock Text="{Binding Name}" Foreground="#EEEEEE" FontSize="11" Margin="0,5,0,0"
+                                   TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                   MaxHeight="34"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
     </Grid>
 </Window>
