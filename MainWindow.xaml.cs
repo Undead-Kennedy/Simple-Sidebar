@@ -40,6 +40,8 @@ public partial class MainWindow : Window
     double _pos = 1, _target = 1;
     int _busy;            // > 0 enquanto há menu, diálogo ou arrasto: a barra não esconde
     int _edgeTicks;
+    int _fsTick;          // reavalia a tela cheia a cada 5 ticks (~200 ms)
+    bool _fullscreen;
     DateTime _lastInside = DateTime.UtcNow;
 
     // Visão de ícones grandes: mostra o conteúdo de uma pasta por vez (null = raiz).
@@ -152,6 +154,15 @@ public partial class MainWindow : Window
         var (top, bottom) = AppBarHelper.WorkAreaVertical();
         int w = WidthPx(), sw = AppBarHelper.ScreenWidth;
         bool left = _s.Edge == "Left";
+
+        // Programa em tela cheia no primeiro plano: a barra não abre (e fecha se estiver aberta).
+        if (_fsTick++ % 5 == 0) _fullscreen = Fullscreen.IsActive();
+        if (_fullscreen)
+        {
+            _edgeTicks = 0;
+            if (_target != 0) SetTarget(0);
+            return;
+        }
 
         bool inBand = cy >= top && cy < bottom;
         bool atEdge = inBand && (left ? cx <= 0 : cx >= sw - 1);
