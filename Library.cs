@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text;
 using Microsoft.VisualBasic.FileIO;
 
 namespace SimpleSidebar;
@@ -28,7 +29,7 @@ internal static class Library
                 var n = new Node
                 {
                     Name = d.Name, Path = d.FullName, IsFolder = true, Parent = parent,
-                    Icon = IconLoader.Folder, IsExpanded = expanded.Contains(d.FullName),
+                    Icon = IconLoader.CustomFolder(d.FullName, 48) ?? IconLoader.Folder, IsExpanded = expanded.Contains(d.FullName),
                 };
                 foreach (var c in Load(d.FullName, n, expanded)) n.Children.Add(c);
                 list.Add(n);
@@ -107,6 +108,67 @@ internal static class Library
             Directory.Move(node.Path, Path.Combine(dir, newName));
         else
             File.Move(node.Path, Path.Combine(dir, newName + Path.GetExtension(node.Path)));
+    }
+
+    const string IconFileName = "folder-icon.ico";
+
+    public static bool HasFolderIcon(string dir) => IconLoader.FolderIconSpec(dir) != null;
+
+    static bool IsIconLine(string l) =>
+        l.TrimStart().StartsWith("IconResource=", StringComparison.OrdinalIgnoreCase)
+        || l.TrimStart().StartsWith("IconFile=", StringComparison.OrdinalIgnoreCase)
+        || l.TrimStart().StartsWith("IconIndex=", StringComparison.OrdinalIgnoreCase);
+
+    static bool IsHeader(string l) => l.Trim().Equals("[.ShellClassInfo]", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Define (ou, com null, remove) o ícone de uma pasta. Grava um desktop.ini com IconResource e um
+    /// folder-icon.ico oculto dentro da pasta, então o Explorer mostra o mesmo ícone e ele acompanha a pasta ao movê-la.
+    /// </summary>
+    public static void SetFolderIcon(string dir, string? source)
+    {
+        byte[]? data = null;
+        if (source != null)
+            data = IconLoader.BuildIco(source) ?? throw new InvalidOperationException("Não foi possível ler esse ícone.");
+
+        var ini = Path.Combine(dir, "desktop.ini");
+        var ico = Path.Combine(dir, IconFileName);
+
+        var lines = new List<string>();
+        if (File.Exists(ini))
+        {
+            File.SetAttributes(ini, FileAttributes.Normal);
+            lines.AddRange(File.ReadAllLines(ini));
+        }
+        lines.RemoveAll(IsIconLine);
+
+        if (File.Exists(ico))
+        {
+            File.SetAttributes(ico, FileAttributes.Normal);
+            File.Delete(ico);
+        }
+
+        if (data != null)
+        {
+            File.WriteAllBytes(ico, data);
+            File.SetAttributes(ico, FileAttributes.Hidden | FileAttributes.System);
+            int i = lines.FindIndex(IsHeader);
+            if (i < 0) { lines.Insert(0, "[.ShellClassInfo]"); i = 0; }
+            lines.Insert(i + 1, $"IconResource={IconFileName},0");
+        }
+
+        var di = new DirectoryInfo(dir);
+        if (lines.Any(l => !string.IsNullOrWhiteSpace(l) && !IsHeader(l)) || data != null)
+        {
+            File.WriteAllLines(ini, lines, Encoding.Unicode);
+            File.SetAttributes(ini, FileAttributes.Hidden | FileAttributes.System);
+            di.Attributes |= FileAttributes.ReadOnly;      // o Explorer só lê o desktop.ini de pasta somente leitura/sistema
+        }
+        else
+        {
+            if (File.Exists(ini)) File.Delete(ini);
+            di.Attributes &= ~FileAttributes.ReadOnly;
+        }
     }
 
     public static void Delete(Node node)

@@ -90,7 +90,12 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    int WidthPx() => (int)Math.Round(_s.Width * VisualTreeHelper.GetDpi(this).DpiScaleX);
+    // Largura que cabe exatamente um ícone grande (tile de 94 + margens e barra de rolagem).
+    const int SingleColumnWidth = 122;
+
+    bool Narrow => IconMode && _s.SingleColumn;
+
+    int WidthPx() => (int)Math.Round((Narrow ? SingleColumnWidth : _s.Width) * VisualTreeHelper.GetDpi(this).DpiScaleX);
 
     void Dock() => _bar?.Dock(_s.Edge == "Left", WidthPx());
 
@@ -229,18 +234,22 @@ public partial class MainWindow : Window
         Tree.Visibility = IconMode ? Visibility.Collapsed : Visibility.Visible;
         IconList.Visibility = IconMode ? Visibility.Visible : Visibility.Collapsed;
         if (IconMode) ShowCurrent();
-        else
-        {
-            TitleText.Text = "Simple-Sidebar";
-            BackBtn.Visibility = Visibility.Collapsed;
-        }
+        else UpdateHeader();
     }
 
     void ShowCurrent()
     {
         IconList.ItemsSource = _current != null ? _current.Children : _nodes;
-        TitleText.Text = _current?.Name ?? "Simple-Sidebar";
-        BackBtn.Visibility = _current != null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateHeader();
+    }
+
+    void UpdateHeader()
+    {
+        var name = IconMode ? _current?.Name ?? "Simple-Sidebar" : "Simple-Sidebar";
+        TitleText.Text = NarrowTitle.Text = name;
+        TitleText.Visibility = Narrow ? Visibility.Collapsed : Visibility.Visible;
+        NarrowTitle.Visibility = Narrow && _current != null ? Visibility.Visible : Visibility.Collapsed;
+        BackBtn.Visibility = IconMode && _current != null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void Navigate(Node? folder)
@@ -259,6 +268,15 @@ public partial class MainWindow : Window
         _current = null;
         _currentPath = null;
         ApplyView();
+        ApplyMode();   // a largura depende da visão
+    }
+
+    void ToggleSingleColumn()
+    {
+        _s.SingleColumn = !_s.SingleColumn;
+        _s.Save();
+        UpdateHeader();
+        ApplyMode();
     }
 
     /// <summary>Pasta onde "nova pasta" cria: a aberta na visão de ícones, ou a raiz.</summary>
@@ -432,6 +450,12 @@ public partial class MainWindow : Window
         if (node != null)
         {
             menu.Items.Add(Item("Renomear…", () => RenameNode(node)));
+            if (node.IsFolder)
+            {
+                menu.Items.Add(Item("Alterar ícone da pasta…", () => ChangeFolderIcon(node)));
+                if (Library.HasFolderIcon(node.Path))
+                    menu.Items.Add(Item("Restaurar ícone padrão", () => Run(() => Library.SetFolderIcon(node.Path, null))));
+            }
             menu.Items.Add(Item("Excluir", () => DeleteNode(node)));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item(node.IsFolder ? "Abrir no Explorer" : "Mostrar no Explorer", () =>
@@ -454,6 +478,17 @@ public partial class MainWindow : Window
         var name = Modal(() => InputDialog.Ask(this, "Renomear", "Novo nome:", node.Name));
         if (name == null || name == node.Name) return;
         Run(() => Library.Rename(node, name));
+    }
+
+    void ChangeFolderIcon(Node node)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = $"Ícone da pasta \"{node.Name}\"",
+            Filter = "Ícones e imagens|*.ico;*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.exe;*.dll;*.lnk|Todos os arquivos|*.*",
+        };
+        if (Modal(() => dlg.ShowDialog(this)) != true) return;
+        Run(() => Library.SetFolderIcon(node.Path, dlg.FileName));
     }
 
     void DeleteNode(Node node)
@@ -485,12 +520,16 @@ public partial class MainWindow : Window
         var view = new MenuItem { Header = "Visualização" };
         view.Items.Add(Item("Lista", () => SetView("List"), !IconMode));
         view.Items.Add(Item("Ícones grandes", () => SetView("Icons"), IconMode));
+        view.Items.Add(new Separator());
+        var column = Item("Coluna única (barra estreita)", ToggleSingleColumn, _s.SingleColumn);
+        column.IsEnabled = IconMode;
+        view.Items.Add(column);
         menu.Items.Add(view);
 
         menu.Items.Add(Item("Lado esquerdo", () => SetEdge("Left"), _s.Edge == "Left"));
         menu.Items.Add(Item("Lado direito", () => SetEdge("Right"), _s.Edge == "Right"));
 
-        var width = new MenuItem { Header = "Largura" };
+        var width = new MenuItem { Header = "Largura", IsEnabled = !Narrow };
         foreach (var w in new[] { 220, 260, 320, 400 })
             width.Items.Add(Item($"{w} px", () => { _s.Width = w; _s.Save(); ApplyMode(); }, _s.Width == w));
         menu.Items.Add(width);

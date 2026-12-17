@@ -13,7 +13,9 @@ public sealed class Node : INotifyPropertyChanged
 
     // Ícone grande só é carregado se a visão de ícones grandes for aberta.
     ImageSource? _bigIcon;
-    public ImageSource? BigIcon => _bigIcon ??= IsFolder ? IconLoader.BigFolder : IconLoader.GetBig(Path);
+    public ImageSource? BigIcon => _bigIcon ??= IsFolder
+        ? IconLoader.CustomFolder(Path, 256) ?? IconLoader.BigFolder
+        : IconLoader.GetBig(Path);
 
     public Node? Parent { get; set; }
     public ObservableCollection<Node> Children { get; } = new();

@@ -11,6 +11,7 @@ public sealed class Settings
     public string Edge { get; set; } = "Left";   // "Left" ou "Right"
     public int Width { get; set; } = 260;        // em DIPs
     public string View { get; set; } = "List";   // "List" (árvore) ou "Icons" (ícones grandes)
+    public bool SingleColumn { get; set; }       // ícones grandes em uma coluna só, com a barra estreita
     public bool AutoHide { get; set; }           // escondida na borda; aparece ao encostar o mouse
 
     static string FilePath => Path.Combine(
