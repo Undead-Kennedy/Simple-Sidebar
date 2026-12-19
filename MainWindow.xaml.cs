@@ -40,7 +40,8 @@ public partial class MainWindow : Window
     double _pos = 1, _target = 1;
     int _busy;            // > 0 enquanto há menu, diálogo ou arrasto: a barra não esconde
     int _edgeTicks;
-    int _fsTick;          // reavalia a tela cheia a cada 5 ticks (~200 ms)
+    const double EdgeDeadZone = 0.25;   // fração superior da borda que ignora o mouse
+    int _fsTick;         // reavalia a tela cheia a cada 5 ticks (~200 ms)
     bool _fullscreen;
     DateTime _lastInside = DateTime.UtcNow;
 
@@ -165,7 +166,10 @@ public partial class MainWindow : Window
         }
 
         bool inBand = cy >= top && cy < bottom;
-        bool atEdge = inBand && (left ? cx <= 0 : cx >= sw - 1);
+        // Os 25% de cima da borda não disparam a barra: é onde ficam os botões de fechar/minimizar
+        // das janelas maximizadas.
+        bool belowDeadZone = cy >= top + (bottom - top) * EdgeDeadZone;
+        bool atEdge = inBand && belowDeadZone && (left ? cx <= 0 : cx >= sw - 1);
         bool inside = inBand && (left ? cx < w : cx >= sw - w);
 
         if (_target == 0)
