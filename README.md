@@ -19,6 +19,12 @@ Barra lateral para a área de trabalho do Windows, com pastas (submenus) e atalh
 
 A pasta padrão é `Documentos\Simple-Sidebar Atalhos`. As configurações ficam em `%APPDATA%\Simple-Sidebar\settings.json`.
 
+## Atualizações
+
+O executável publicado procura, ao abrir, uma versão mais nova nas [releases](https://github.com/Undead-Kennedy/Simple-Sidebar/releases) e pergunta antes de instalar; também dá para procurar em ⚙ → *Procurar atualizações*. O arquivo baixado é conferido pelo hash SHA-256 informado pelo GitHub.
+
+Para lançar uma versão: aumente `<Version>` no `Simple-Sidebar.csproj`, publique o `.exe` (abaixo) e crie uma release com a tag `vX.Y.Z` e o arquivo `Simple-Sidebar.exe` anexado.
+
 ## Executar
 
 Requer o .NET 8 SDK (ou Runtime, para o executável publicado).

@@ -62,6 +62,51 @@ public partial class MainWindow : Window
         Reload();
         ApplyView();
         StartWatcher();
+        Loaded += async (_, _) => await UpdateOnStartup();
+    }
+
+    // ---------- Atualização ----------
+
+    bool _updating;
+
+    async Task UpdateOnStartup()
+    {
+        if (!Updater.CanSelfUpdate) return;
+        await Updater.CleanUp();
+        await Task.Delay(TimeSpan.FromSeconds(5));   // dá tempo de a rede subir no logon
+        await CheckForUpdates(manual: false);
+    }
+
+    /// <summary>Procura versão nova. Na verificação automática só fala se houver o que instalar.</summary>
+    async Task CheckForUpdates(bool manual)
+    {
+        const string Title = "Atualização";
+        if (_updating) return;
+        _updating = true;
+        try
+        {
+            var release = await Updater.Check();
+            if (release == null)
+            {
+                if (manual) Msg($"Você já está na versão mais recente ({Updater.Current}).", Title, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            // Não interrompe jogo nem vídeo: pergunta quando a tela cheia acabar.
+            while (!manual && Fullscreen.IsActive()) await Task.Delay(TimeSpan.FromMinutes(1));
+            if (Msg($"A versão {release.Version} está disponível (a sua é a {Updater.Current}).\n\nAtualizar agora? A barra reinicia sozinha.",
+                    Title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            await Updater.Install(release);
+            Updater.Restart();
+            Close();
+        }
+        catch (Exception ex)
+        {
+            // Sem internet no início não é motivo para aviso.
+            if (manual || ex is not System.Net.Http.HttpRequestException)
+                Msg(ex.Message, "Não foi possível atualizar", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { _updating = false; }
     }
 
     // ---------- AppBar ----------
@@ -595,6 +640,9 @@ public partial class MainWindow : Window
         menu.Items.Add(noEdge);
         menu.Items.Add(Item("Iniciar com o Windows", ToggleAutostart, IsAutostart()));
         menu.Items.Add(new Separator());
+        var update = Item($"Procurar atualizações (versão {Updater.Current})", async () => await CheckForUpdates(manual: true));
+        update.IsEnabled = Updater.CanSelfUpdate;
+        menu.Items.Add(update);
         menu.Items.Add(Item("Sair", Close));
         OpenMenu(menu);
     }
