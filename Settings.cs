@@ -14,6 +14,8 @@ public sealed class Settings
     public bool SingleColumn { get; set; }       // ícones grandes em uma coluna só, com a barra estreita
     public bool AutoHide { get; set; }           // escondida na borda; aparece ao encostar o mouse
 
+    public bool OpenWithStart { get; set; }      // no modo oculto, aparece junto com o menu Iniciar
+
     static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Simple-Sidebar", "settings.json");
 

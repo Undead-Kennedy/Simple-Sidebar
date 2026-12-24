@@ -40,6 +40,7 @@ public partial class MainWindow : Window
     double _pos = 1, _target = 1;
     int _busy;            // > 0 enquanto há menu, diálogo ou arrasto: a barra não esconde
     int _edgeTicks;
+    int _offset;          // distância (px) da borda quando abre ao lado do menu Iniciar
     const double EdgeDeadZone = 0.25;   // fração superior da borda que ignora o mouse
     int _fsTick;         // reavalia a tela cheia a cada 5 ticks (~200 ms)
     bool _fullscreen;
@@ -110,6 +111,7 @@ public partial class MainWindow : Window
         {
             _bar.Remove();                 // libera a faixa reservada
             _pos = _target = 1;            // começa visível; esconde sozinha ao tirar o mouse
+            _offset = 0;
             _lastInside = DateTime.UtcNow;
             PlaceFloating();
             _hoverTimer.Start();
@@ -126,9 +128,10 @@ public partial class MainWindow : Window
     {
         var (top, bottom) = AppBarHelper.WorkAreaVertical();
         int w = WidthPx();
+        // Escondida fica sempre fora da tela; visível, fica a _offset pixels da borda.
         int x = _s.Edge == "Left"
-            ? (int)Math.Round(w * (_pos - 1))
-            : (int)Math.Round(AppBarHelper.ScreenWidth - w * _pos);
+            ? (int)Math.Round((_offset + w) * _pos - w)
+            : (int)Math.Round(AppBarHelper.ScreenWidth - (_offset + w) * _pos);
         _bar?.Place(x, top, w, bottom - top);
     }
 
@@ -156,6 +159,12 @@ public partial class MainWindow : Window
         int w = WidthPx(), sw = AppBarHelper.ScreenWidth;
         bool left = _s.Edge == "Left";
 
+        if (_s.OpenWithStart && StartMenu.TryGetBounds(out int startLeft, out int startRight))
+        {
+            ShowBesideStart(startLeft, startRight, w, sw);
+            return;
+        }
+
         // Programa em tela cheia no primeiro plano: a barra não abre (e fecha se estiver aberta).
         if (_fsTick++ % 5 == 0) _fullscreen = Fullscreen.IsActive();
         if (_fullscreen)
@@ -170,7 +179,9 @@ public partial class MainWindow : Window
         // das janelas maximizadas.
         bool belowDeadZone = cy >= top + (bottom - top) * EdgeDeadZone;
         bool atEdge = inBand && belowDeadZone && (left ? cx <= 0 : cx >= sw - 1);
-        bool inside = inBand && (left ? cx < w : cx >= sw - w);
+        // Na borda, vale tudo até a largura da barra; ao lado do Iniciar, só a própria barra.
+        int fromEdge = left ? cx : sw - 1 - cx;
+        bool inside = inBand && fromEdge < _offset + w && (_offset == 0 || fromEdge >= _offset);
 
         if (_target == 0)
         {
@@ -182,6 +193,7 @@ public partial class MainWindow : Window
             {
                 _edgeTicks = 0;
                 _lastInside = DateTime.UtcNow;
+                _offset = 0;
                 SetTarget(1);
             }
         }
@@ -192,6 +204,28 @@ public partial class MainWindow : Window
         else if ((DateTime.UtcNow - _lastInside).TotalMilliseconds > 500)
         {
             SetTarget(0);
+        }
+    }
+
+    /// <summary>
+    /// Mostra a barra junto com o menu Iniciar. O Iniciar sempre fica por cima, então, se os dois
+    /// ocupariam o mesmo espaço, a barra abre encostada ao lado dele.
+    /// </summary>
+    void ShowBesideStart(int startLeft, int startRight, int w, int screenWidth)
+    {
+        bool left = _s.Edge == "Left";
+        int barLeft = left ? 0 : screenWidth - w;
+        int offset = 0;
+        if (startRight > barLeft && startLeft < barLeft + w)
+            offset = left ? startRight : screenWidth - startLeft;
+        if (offset + w > screenWidth) return;   // não sobra espaço ao lado do Iniciar
+
+        _edgeTicks = 0;
+        _lastInside = DateTime.UtcNow;
+        if (offset != _offset || _target != 1)
+        {
+            _offset = offset;
+            SetTarget(1);
         }
     }
 
@@ -551,6 +585,9 @@ public partial class MainWindow : Window
 
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Ocultar automaticamente", ToggleAutoHide, _s.AutoHide));
+        var withStart = Item("Abrir junto com o menu Iniciar", ToggleOpenWithStart, _s.OpenWithStart);
+        withStart.IsEnabled = _s.AutoHide;   // fixa, a barra já está sempre visível
+        menu.Items.Add(withStart);
         menu.Items.Add(Item("Iniciar com o Windows", ToggleAutostart, IsAutostart()));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Sair", Close));
@@ -562,6 +599,12 @@ public partial class MainWindow : Window
         _s.AutoHide = !_s.AutoHide;
         _s.Save();
         ApplyMode();
+    }
+
+    void ToggleOpenWithStart()
+    {
+        _s.OpenWithStart = !_s.OpenWithStart;
+        _s.Save();
     }
 
     void ChooseRoot()
