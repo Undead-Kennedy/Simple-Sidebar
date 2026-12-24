@@ -3,11 +3,13 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -575,8 +577,7 @@ public partial class MainWindow : Window
         view.Items.Add(column);
         menu.Items.Add(view);
 
-        menu.Items.Add(Item("Lado esquerdo", () => SetEdge("Left"), _s.Edge == "Left"));
-        menu.Items.Add(Item("Lado direito", () => SetEdge("Right"), _s.Edge == "Right"));
+        menu.Items.Add(EdgeSwitch(menu));
 
         var width = new MenuItem { Header = "Largura", IsEnabled = !Narrow };
         foreach (var w in new[] { 220, 260, 320, 400 })
@@ -592,6 +593,62 @@ public partial class MainWindow : Window
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Sair", Close));
         OpenMenu(menu);
+    }
+
+    /// <summary>
+    /// Item de menu com chave deslizante para o lado da barra: desligada = esquerda, ligada = direita.
+    /// O menu fecha depois da animação e só então a barra muda de lado (o menu não a acompanharia).
+    /// </summary>
+    MenuItem EdgeSwitch(ContextMenu menu)
+    {
+        const double travel = 16;
+        Color off = Color.FromRgb(0x9A, 0x9A, 0x9A), on = Color.FromRgb(0x26, 0x7D, 0xE0);
+        bool right = _s.Edge == "Right";
+
+        var text = new TextBlock { MinWidth = 125, VerticalAlignment = VerticalAlignment.Center };
+        var track = new SolidColorBrush(right ? on : off);
+        var shift = new TranslateTransform(right ? travel : 0, 0);
+        var knob = new System.Windows.Shapes.Ellipse
+        {
+            Width = 14, Height = 14, Fill = Brushes.White, Margin = new Thickness(2),
+            HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = shift,
+        };
+        var toggle = new Border
+        {
+            Width = 34, Height = 18, CornerRadius = new CornerRadius(9), Margin = new Thickness(10, 0, 0, 0),
+            Background = track, Child = knob,
+        };
+        var header = new StackPanel { Orientation = Orientation.Horizontal };
+        header.Children.Add(text);
+        header.Children.Add(toggle);
+        var item = new MenuItem { Header = header, StaysOpenOnClick = true };
+
+        void ShowText()
+        {
+            text.Text = right ? "Aninhado à direita" : "Aninhado à esquerda";
+            AutomationProperties.SetName(item, text.Text);
+        }
+        ShowText();
+
+        var close = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        close.Tick += (_, _) => { close.Stop(); menu.IsOpen = false; };
+        item.Click += (_, _) =>
+        {
+            right = !right;
+            ShowText();
+            var duration = TimeSpan.FromMilliseconds(150);
+            shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(right ? travel : 0, duration));
+            track.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(right ? on : off, duration));
+            close.Stop();
+            close.Start();
+        };
+        menu.Closed += (_, _) =>
+        {
+            close.Stop();
+            var edge = right ? "Right" : "Left";
+            if (edge != _s.Edge) SetEdge(edge);
+        };
+        return item;
     }
 
     void ToggleAutoHide()
