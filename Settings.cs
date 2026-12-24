@@ -16,6 +16,8 @@ public sealed class Settings
 
     public bool OpenWithStart { get; set; }      // no modo oculto, aparece junto com o menu Iniciar
 
+    public bool NoEdgeTrigger { get; set; }      // sub-opção da anterior: a borda não abre, só o Iniciar
+
     static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Simple-Sidebar", "settings.json");
 

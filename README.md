@@ -15,6 +15,7 @@ Barra lateral para a área de trabalho do Windows, com pastas (submenus) e atalh
 - Engrenagem: escolher a pasta raiz, visualização, lado (chave *Aninhado à esquerda / à direita*), largura, ocultar automaticamente, iniciar com o Windows, sair.
 - **Ocultar automaticamente:** a barra fica escondida e desliza para dentro ao encostar o mouse na borda da tela; some de novo meio segundo depois de o mouse sair. Nesse modo ela não reserva espaço, então abre por cima dos ícones da área de trabalho. Fica aberta enquanto há menu, diálogo ou arrasto em andamento. Os 25% de cima da borda não abrem a barra, para não atrapalhar os botões de fechar das janelas maximizadas. Com um programa em **tela cheia** no primeiro plano (jogo, vídeo, apresentação) a barra não abre, mesmo encostando na borda, e se estiver aberta ela recolhe.
 - **Abrir junto com o menu Iniciar** (só no modo de ocultar automaticamente): ao abrir o Iniciar, a barra aparece também. Se os dois ocupariam o mesmo espaço (Iniciar à esquerda e barra à esquerda, por exemplo), ela abre encostada ao lado do menu. Vale para o Iniciar do próprio Windows; substitutos como Open-Shell não são detectados.
+  - **Não abrir pelas laterais** (sub-opção): o mouse na borda deixa de abrir a barra, que passa a aparecer só com o Iniciar. Só pode ser marcada com a opção acima ligada e é desmarcada junto com ela.
 
 A pasta padrão é `Documentos\Simple-Sidebar Atalhos`. As configurações ficam em `%APPDATA%\Simple-Sidebar\settings.json`.
 

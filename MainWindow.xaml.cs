@@ -180,7 +180,8 @@ public partial class MainWindow : Window
         // Os 25% de cima da borda não disparam a barra: é onde ficam os botões de fechar/minimizar
         // das janelas maximizadas.
         bool belowDeadZone = cy >= top + (bottom - top) * EdgeDeadZone;
-        bool atEdge = inBand && belowDeadZone && (left ? cx <= 0 : cx >= sw - 1);
+        bool edgeEnabled = !(_s.OpenWithStart && _s.NoEdgeTrigger);
+        bool atEdge = edgeEnabled && inBand && belowDeadZone &&(left ? cx <= 0 : cx >= sw - 1);
         // Na borda, vale tudo até a largura da barra; ao lado do Iniciar, só a própria barra.
         int fromEdge = left ? cx : sw - 1 - cx;
         bool inside = inBand && fromEdge < _offset + w && (_offset == 0 || fromEdge >= _offset);
@@ -589,6 +590,9 @@ public partial class MainWindow : Window
         var withStart = Item("Abrir junto com o menu Iniciar", ToggleOpenWithStart, _s.OpenWithStart);
         withStart.IsEnabled = _s.AutoHide;   // fixa, a barra já está sempre visível
         menu.Items.Add(withStart);
+        var noEdge = Item("      Não abrir pelas laterais", ToggleNoEdgeTrigger, _s.NoEdgeTrigger);   // recuo de sub-opção
+        noEdge.IsEnabled = _s.AutoHide && _s.OpenWithStart;   // sem o Iniciar, não sobraria como abrir
+        menu.Items.Add(noEdge);
         menu.Items.Add(Item("Iniciar com o Windows", ToggleAutostart, IsAutostart()));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Sair", Close));
@@ -661,6 +665,13 @@ public partial class MainWindow : Window
     void ToggleOpenWithStart()
     {
         _s.OpenWithStart = !_s.OpenWithStart;
+        if (!_s.OpenWithStart) _s.NoEdgeTrigger = false;
+        _s.Save();
+    }
+
+    void ToggleNoEdgeTrigger()
+    {
+        _s.NoEdgeTrigger = !_s.NoEdgeTrigger;
         _s.Save();
     }
 
